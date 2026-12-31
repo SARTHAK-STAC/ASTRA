@@ -1,0 +1,12 @@
+# Core scientific stack for ASTRA Scientific Engine v0.1
+numpy>=2.0
+scipy>=1.13
+pandas>=2.2
+astropy>=6.0
+h5py>=3.10
+
+# Optional diagnostic plotting
+matplotlib>=3.8
+
+# Testing
+pytest>=8.0

@@ -1,0 +1,27 @@
+{
+  "synthetic": true,
+  "disclaimer": "These files are deterministic synthetic engineering test signals. They are NOT real astronomical observations.",
+  "parameters": {
+    "sampling_rate_hz": 1000.0,
+    "duration_s": 2.0,
+    "n_samples": 2000,
+    "amplitude": 1.0,
+    "noise_std": 0.3,
+    "seed": 42
+  },
+  "signals": {
+    "sine_50hz": "Synthetic 1.0 * sin(2*pi*50*t) test tone.",
+    "sine_120hz": "Synthetic 1.0 * sin(2*pi*120*t) test tone.",
+    "dual_tone_50_120hz": "Synthetic combination of 50 Hz (1.0x) and 120 Hz (0.7x) tones.",
+    "noisy_dual_tone": "Synthetic dual tone (50 Hz + 120 Hz) with additive Gaussian noise (std=0.3, seed=42).",
+    "linear_chirp": "Synthetic linear frequency sweep from 20.0 Hz to 250.0 Hz.",
+    "pulse_train": "Synthetic periodic Gaussian pulse train (period=0.400 s); NOT a real pulsar observation."
+  },
+  "files": {
+    "npz_bundle": "synthetic_test_signals.npz",
+    "csv_dual_tone": "synthetic_dual_tone.csv",
+    "npy_chirp": "synthetic_chirp.npy",
+    "hdf5_pulse_train": "synthetic_pulse_train.h5",
+    "fits_noisy_dual_tone": "synthetic_noisy_dual_tone.fits"
+  }
+}
