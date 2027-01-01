@@ -29,6 +29,11 @@ htmlcov/
 .DS_Store
 Thumbs.db
 
+# Secrets / local environment files
+.env
+.env.*
+!.env.example
+
 # Data outputs (keep directory structure and synthetic sample manifests)
 datasets/raw/*
 !datasets/raw/.gitkeep
@@ -36,3 +41,6 @@ datasets/processed/*
 !datasets/processed/.gitkeep
 experiments/*
 !experiments/.gitkeep
+*.fil
+*.sf
+astra-validation/
