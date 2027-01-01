@@ -125,6 +125,7 @@ class ConditionSummary:
     median_period_error_s: float
     median_dm_error_pc_cm3: float
     mean_recovered_snr: float | None
+    median_recovered_snr: float | None
     mean_phase_error: float | None
     mean_runtime_s: float
 
@@ -145,6 +146,7 @@ class ConditionSummary:
             "median_period_error_s": self.median_period_error_s,
             "median_dm_error_pc_cm3": self.median_dm_error_pc_cm3,
             "mean_recovered_snr": self.mean_recovered_snr,
+            "median_recovered_snr": self.median_recovered_snr,
             "mean_phase_error": self.mean_phase_error,
             "mean_runtime_s": self.mean_runtime_s,
         }
@@ -214,6 +216,7 @@ def _aggregate_condition(param_name: str, param_val: float, trials: list[TrialOu
         median_period_error_s=float(np.median(p_errs)),
         median_dm_error_pc_cm3=float(np.median(dm_errs)),
         mean_recovered_snr=float(np.mean(snrs)) if snrs else None,
+        median_recovered_snr=float(np.median(snrs)) if snrs else None,
         mean_phase_error=float(np.mean(ph_errs)) if ph_errs else None,
         mean_runtime_s=float(np.mean([t.runtime_s for t in trials])),
     )
@@ -236,7 +239,9 @@ def _run_single_trial(
     trial_period: float | None = None,
 ) -> TrialOutcome:
     t0 = time.perf_counter()
-    rng = np.random.default_rng(seed)
+    # Spawn separate child RNG stream for background vs injection noise
+    bg_ss, _ = np.random.SeedSequence(seed).spawn(2)
+    rng = np.random.default_rng(bg_ss)
     bg = rng.normal(0.0, noise_std, size=(n_time, 1, 1, n_chan))
     freqs = np.linspace(f_high_mhz, f_low_mhz, n_chan, dtype=np.float64)
     freq_axis = FrequencyAxis(n_chan=n_chan, centers_mhz=freqs)
