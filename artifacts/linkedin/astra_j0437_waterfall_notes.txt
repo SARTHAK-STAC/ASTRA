@@ -1,0 +1,43 @@
+ASTRA LinkedIn Showcase Visualization — Provenance & Technical Notes
+====================================================================
+
+Output Image
+  File:       artifacts/linkedin/astra_j0437_waterfall.png
+  Resolution: 2400 x 1400 px (12.0 x 7.0 in @ 200 DPI)
+
+Source Dataset
+  Filename:   PDFB4_Search_J0437-4715.sf
+  Archive:    NASA HEASARC FITS Support Office PSRFITS Registry
+  Target:     PSR J0437-4715 (Parkes Observatory, PDFB4 backend)
+  Format:     PSRFITS search-mode (OBS_MODE=SEARCH), 2-bit packed
+  SHA-256:    b3534d8d2dc522636e27b90126517ee564a1fb98752a19ba7b65b38c25f8c11d
+  Shape:      (163840, 1, 1, 512) (time, if, pol, chan)
+  Sampling:   tsamp = 9.600000e-05 s (96 us)
+  Freq Grid:  1496.500 MHz down to 1241.000 MHz (512 channels, descending)
+  Header DM:  None (missing in original FITS header; never assumed zero)
+  Time Scale: None
+
+Processing Steps (ASTRA v0.4, unmodified production modules)
+  1. Loaded via astra.astronomy.PsrfitsReader with apply_scaling=True
+     (2-bit MSB-first decoding, DAT_SCL & DAT_OFFS applied, apply_weights=False).
+  2. Top waterfall panel shows the first 20832 samples (1.9999 s)
+     averaged in time by integer factor 16x (1.536 ms/pixel)
+     strictly for rendering clarity. All 512 frequency channels are preserved
+     at native resolution in descending storage order (row 0 = 1496.5 MHz at top).
+  3. Bottom panel shows the channel-averaged dedispersed time series computed by
+     astra.astronomy.dedisperse_observation() using an explicitly supplied
+     trial DM = 2.64476 pc cm^-3 (K_DM = 4148.808, edge_policy='truncate_tail'),
+     display-binned 16x in time to align with the waterfall panel.
+
+Plotting Parameters
+  Color stretch:  1st to 99.5th percentile (494.95 to 4552.66 arb. units)
+  Palette:        Custom dark-navy / purple / blue / cyan colormap on #050914 canvas
+  Interpolation:  nearest (no spatial smoothing or synthetic enhancement)
+
+Scientific Notes & Limitations
+  - Intensity units are arbitrary uncalibrated detector units after DAT_SCL/DAT_OFFS.
+  - Because DAT_FREQ is stored in descending order, the image uses origin='upper'
+    with extent=[0, 1.9999, 1241.000, 1496.500] so higher frequencies appear at the top.
+  - The trial DM (2.64476 pc cm^-3) is an external parameter, NOT extracted from the file header.
+  - This visualization demonstrates ASTRA's real-data ingestion and dedispersion pipeline;
+    it does not claim a new pulsar detection or blind periodicity discovery.

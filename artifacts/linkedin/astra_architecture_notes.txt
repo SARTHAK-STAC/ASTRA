@@ -1,0 +1,61 @@
+ASTRA System Architecture Diagram — Source-File Cross-Check Notes
+================================================================
+
+Outputs
+  PNG: artifacts/linkedin/astra_architecture.png  (2560 x 1440 px, 16:9)
+  SVG: artifacts/linkedin/astra_architecture.svg  (vector scalable)
+
+Block-by-Block Source Verification
+
+A. Input Data
+  - General signals (CSV, NPY, NPZ, HDF5, FITS): supported by astra/ingestion/loader.py
+  - Radio observations (SIGPROC .fil, PSRFITS .fits/.sf): supported by astra/astronomy/readers/
+
+B. Ingestion & Validation
+  - Generic Data Loader: astra/ingestion/loader.py (SignalDataset, defensive copies, nan_policy)
+  - Astronomy Readers:
+      astra/astronomy/readers/base.py     (ObservationReader protocol, ReaderRegistry)
+      astra/astronomy/readers/psrfits.py  (PsrfitsReader)
+      astra/astronomy/readers/sigproc.py  (SigprocFilterbankReader)
+  - Validation & Provenance:
+      astra/astronomy/models.py           (ObservationDataset, ObservationBlock)
+      astra/astronomy/axes.py             (FrequencyAxis, TimeAxis)
+      astra/astronomy/metadata.py         (TimeEpoch, PolarizationMetadata, SkyCoordinates)
+      astra/astronomy/validation.py       (structural, metadata, compatibility checks)
+      astra/astronomy/provenance.py       (IngestionProvenance, streaming SHA-256)
+
+C. Scientific Processing
+  - v0.1 Signal Engine (exposed via FastAPI AND Python API):
+      astra/signal/spectrum.py            (FFT, spectral peaks, Welch PSD)
+      astra/signal/spectrogram.py         (STFT spectrogram)
+      astra/signal/features.py            (time-domain and spectral features)
+  - v0.4 Pulsar Engine (Python API ONLY — NOT yet wired to FastAPI):
+      astra/astronomy/dedispersion.py     (integer-sample incoherent dedispersion, K_DM=4148.808)
+      astra/astronomy/folding.py          (float64 epoch folding, S/W/C accumulators)
+      astra/astronomy/products.py         (bytes-backed immutable result models)
+
+D. Backend & Storage (FastAPI v0.2 / v0.3)
+  - REST API Routes:
+      backend/app/api/routes_health.py
+      backend/app/api/routes_datasets.py
+      backend/app/api/routes_analysis.py
+      backend/app/api/routes_analyses.py
+      backend/app/api/routes_observations.py
+  - Service Layer:
+      backend/app/services/dataset_service.py
+      backend/app/services/analysis_service.py
+      backend/app/services/observation_service.py
+  - Storage & Provenance:
+      backend/app/storage/datasets.py
+      backend/app/storage/observations.py
+      backend/app/storage/provenance.py
+  - Schemas & App Config:
+      backend/app/schemas/{common,datasets,analysis,observations,provenance}.py
+      backend/app/{config,errors,main}.py
+  - Planned (shown dashed): FastAPI routes for v0.4 dedispersion & folding.
+
+Excluded Intentionally (Not Implemented)
+  - AI / machine learning models
+  - Blind periodicity searches, candidate detection, or candidate ranking
+  - Frontend dashboards / UI
+  - Real-time observatory control

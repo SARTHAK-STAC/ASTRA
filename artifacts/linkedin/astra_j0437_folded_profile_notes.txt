@@ -1,0 +1,51 @@
+ASTRA LinkedIn Showcase — Folded Pulsar Profile Technical Notes
+==============================================================
+
+Output Image
+  File:       artifacts/linkedin/astra_j0437_folded_profile.png
+  Resolution: 2400 x 1400 px (12.0 x 7.0 in @ 200 DPI)
+
+Source Dataset
+  Filename:   PDFB4_Search_J0437-4715.sf
+  Archive:    NASA HEASARC FITS Support Office PSRFITS Registry
+  Target:     PSR J0437-4715 (Parkes Observatory, PDFB4 backend)
+  Format:     PSRFITS search-mode (OBS_MODE=SEARCH), 2-bit packed
+  SHA-256:    b3534d8d2dc522636e27b90126517ee564a1fb98752a19ba7b65b38c25f8c11d
+  Shape:      (163840, 1, 1, 512) (time, if, pol, chan)
+  Sampling:   tsamp = 9.600000e-05 s (96 us)
+  Header DM:  None (missing in original FITS header; never assumed zero)
+  Time Scale: None
+
+Explicit Trial Parameters (NOT from file header)
+  Trial DM:       2.64476 pc cm^-3
+  Trial Period:   0.005757451907 s (5.757451907 ms)
+  p_dot:          0.0 s/s
+  Phase bins:     64
+  Normalization:  mean (S / W)
+
+Processing Steps (ASTRA v0.4, unmodified production modules)
+  1. Opened via astra.astronomy.PsrfitsReader with SHA-256 verified before processing.
+  2. Dedispersed via astra.astronomy.dedisperse_observation() using trial DM = 2.64476 pc cm^-3
+     (K_DM = 4148.808, edge_policy='truncate_tail', output_mode='timeseries', block_size=16384).
+     Output shape: (163817, 1, 1).
+  3. Folded via astra.astronomy.fold_product() using trial period = 0.005757451907 s,
+     p_dot = 0.0, n_bin = 64, normalization = 'mean'.
+     Output shape: (1, 1, 1, 64) (subint, if, pol, bin).
+
+Summary Statistics
+  Valid bins:            64 / 64
+  Total samples folded:  163817
+  Samples per bin range: 2557 to 2562
+  Intensity min / max:   2745.800794 / 2806.183585 (arb. units)
+  Intensity median:      2748.623182 (arb. units)
+  Intensity std:         16.188220 (arb. units)
+
+Limitations & Scientific Disclaimers
+  - Trial DM and trial period are externally supplied parameters, NOT verified header metadata
+    and NOT the output of a blind periodicity search.
+  - This figure is an illustrative processing result demonstrating ASTRA's real-data ingestion,
+    dedispersion, and folding pipeline — NOT a confirmed pulsar detection.
+  - Intensity units are arbitrary uncalibrated detector units after DAT_SCL / DAT_OFFS scaling.
+  - No synthetic error bars were added; the bottom panel reports exact per-bin sample counts
+    from FoldedProfile.counts.
+  - No barycentric correction or spin-down (p_dot != 0) timing solution was applied.
