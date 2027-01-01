@@ -149,3 +149,54 @@ def test_bandpass_robust_mad_ignores_static_bandpass_and_rfi() -> None:
 
     with pytest.raises(MetadataValidationError, match="snr_calibration"):
         InjectionConfig(period_s=0.05, dm_pc_cm3=1.0, target_snr=5.0, snr_calibration="unknown")  # type: ignore[arg-type]
+
+
+def test_bandpass_robust_mad_matches_independent_calculation() -> None:
+    """Verify bandpass_robust_mad amplitude matches an independent NumPy calculation."""
+    rng = np.random.default_rng(123)
+    n_time, n_chan = 2000, 16
+    sigmas = np.linspace(1.0, 4.0, n_chan)
+    bg = rng.normal(0.0, 1.0, size=(n_time, 1, 1, n_chan)) * sigmas[None, None, None, :]
+    bg += np.linspace(100.0, 2000.0, n_chan)[None, None, None, :]  # static bandpass slope
+    # Inject one dead channel (0 variance) and one extreme RFI channel (>5x median MAD)
+    bg[:, 0, 0, 0] = 500.0
+    bg[:, 0, 0, -1] = rng.normal(0.0, 500.0, size=n_time)
+    freqs = FrequencyAxis(n_chan=n_chan, centers_mhz=np.linspace(1500.0, 1200.0, n_chan))
+
+    ch_flat = bg.reshape(-1, n_chan)
+    ch_med = np.median(ch_flat, axis=0)
+    ch_mad = 1.4826 * np.median(np.abs(ch_flat - ch_med[None, :]), axis=0)
+    good = (ch_mad > 0.0) & (ch_mad <= 5.0 * np.median(ch_mad))
+    expected_eff_std = float(np.sqrt(np.sum(ch_mad[good] ** 2)) / np.sum(good))
+    target_snr = 1.75
+    expected_amp = target_snr * expected_eff_std
+
+    cfg = InjectionConfig(
+        period_s=0.05,
+        dm_pc_cm3=10.0,
+        target_snr=target_snr,
+        snr_calibration="bandpass_robust_mad",
+    )
+    inj = inject_pulsar_signal(bg, freqs, tsamp_s=0.001, config=cfg)
+
+    assert inj.provenance.parameters["n_dead_channels"] == 1
+    assert inj.provenance.parameters["n_flagged_rfi_channels"] == 1
+    assert inj.provenance.parameters["n_good_channels"] == n_chan - 2
+    assert inj.provenance.parameters["bg_bandpass_effective_std"] == pytest.approx(expected_eff_std, rel=1e-12)
+    assert inj.provenance.amplitude_used == pytest.approx(expected_amp, rel=1e-12)
+    assert inj.provenance.measured_pre_fold_snr == pytest.approx(target_snr, rel=1e-12)
+
+
+def test_zero_amplitude_injection_is_identity_and_negative_control() -> None:
+    """Zero-amplitude injection leaves data bit-identical and classifies as negative_control."""
+    from astra.astronomy.recovery import run_injection_recovery
+
+    rng = np.random.default_rng(7)
+    bg = rng.normal(10.0, 2.0, size=(1024, 1, 1, 16))
+    freqs = FrequencyAxis(n_chan=16, centers_mhz=np.linspace(1500.0, 1200.0, 16))
+    cfg = InjectionConfig(period_s=0.05, dm_pc_cm3=5.0, amplitude=0.0)
+    inj = inject_pulsar_signal(bg, freqs, tsamp_s=0.001, config=cfg)
+    assert np.array_equal(inj.data, bg)
+    _, _, rep = run_injection_recovery(inj, cfg, n_bin=32)
+    assert rep.metrics.classification == "negative_control"
+    assert rep.metrics.injected_amplitude == 0.0
