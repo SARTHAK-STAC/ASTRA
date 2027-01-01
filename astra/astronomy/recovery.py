@@ -129,10 +129,43 @@ def _circular_bin_error(b1: int, b2: int, n_bin: int) -> int:
     return min(diff, n_bin - diff)
 
 
-def _robust_noise_std(vals: np.ndarray) -> float:
-    med = float(np.median(vals))
-    mad = float(np.median(np.abs(vals - med)))
-    return _MAD_TO_STD * mad
+def _robust_noise_std(
+    vals: np.ndarray,
+    *,
+    off_pulse_mask: np.ndarray | None = None,
+) -> tuple[float, float, str, int]:
+    """Estimate baseline and noise std from genuinely off-pulse bins.
+
+    Returns ``(baseline, noise_std, estimator_name, n_off_pulse_bins)``.
+    When an explicit ``off_pulse_mask`` is supplied with at least 8 valid bins,
+    uses median and ``1.4826 * MAD`` on those off-pulse bins only, preventing
+    broad pulses (e.g. FWHM=0.25) from contaminating the noise estimate.
+    Otherwise falls back to iterative 3-sigma clipped MAD on all valid bins.
+    """
+    if off_pulse_mask is not None and int(np.sum(off_pulse_mask)) >= 8:
+        sample = vals[off_pulse_mask]
+        med = float(np.median(sample))
+        mad = float(np.median(np.abs(sample - med)))
+        return med, _MAD_TO_STD * mad, "template_off_pulse_mad", int(sample.size)
+
+    # Fallback: iterative 3-sigma clipping against pulse contamination
+    keep = np.ones(vals.size, dtype=bool)
+    for _ in range(3):
+        if int(np.sum(keep)) < 4:
+            break
+        s = vals[keep]
+        med = float(np.median(s))
+        sigma = _MAD_TO_STD * float(np.median(np.abs(s - med)))
+        if sigma <= 0.0:
+            break
+        next_keep = np.abs(vals - med) <= 3.0 * sigma
+        if int(np.sum(next_keep)) < 4 or np.array_equal(next_keep, keep):
+            break
+        keep = next_keep
+    sample = vals[keep]
+    med = float(np.median(sample))
+    mad = float(np.median(np.abs(sample - med)))
+    return med, _MAD_TO_STD * mad, "clipped_mad", int(sample.size)
 
 
 def evaluate_recovery(
@@ -204,8 +237,11 @@ def evaluate_recovery(
     if valid_count >= 2:
         y_val = prof_1d[valid_mask]
         x_val = template[valid_mask]
-        baseline = float(np.median(y_val))
-        noise_std = _robust_noise_std(y_val)
+        # Genuinely off-pulse bins: template contributes < 5% of peak
+        off_pulse_mask = x_val < 0.05
+        baseline, noise_std, _est_name, _n_off = _robust_noise_std(
+            y_val, off_pulse_mask=off_pulse_mask
+        )
         # Peak bin computed over valid bins
         valid_indices = np.flatnonzero(valid_mask)
         peak_bin_rec = int(valid_indices[int(np.argmax(y_val))])

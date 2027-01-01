@@ -85,3 +85,31 @@ def test_snr_sweep_monotonic_amplitude_recovery(amp: float) -> None:
         assert rep.metrics.classification == "recovered"
     elif amp <= 0.05:
         assert rep.metrics.classification != "recovered"
+
+
+def test_off_pulse_noise_estimator_handles_broad_and_multicomponent_profiles() -> None:
+    freqs = np.linspace(1500.0, 1300.0, 16)
+    freq_axis = FrequencyAxis(n_chan=16, centers_mhz=freqs)
+    bg = _synth_bg(n_time=2000, n_chan=16, noise_std=1.0, seed=99)
+
+    # Compare narrow (0.02) vs broad (0.25) at identical target_snr=6.0:
+    # off-pulse MAD estimator keeps recovered SNR consistent instead of collapsing at 0.25!
+    snrs = {}
+    for w in (0.02, 0.25):
+        cfg = InjectionConfig(period_s=0.05, dm_pc_cm3=5.0, pulse_width=w, target_snr=6.0, phase0=0.35)
+        inj = inject_pulsar_signal(bg, freq_axis, 5e-4, cfg)
+        _, _, rep = run_injection_recovery(inj, cfg, n_bin=64)
+        assert rep.metrics.classification == "recovered"
+        assert rep.metrics.recovered_snr is not None
+        snrs[w] = rep.metrics.recovered_snr
+    assert snrs[0.25] > 0.6 * snrs[0.02]
+
+    # Clipped-MAD fallback works directly when no off-pulse mask is provided
+    from astra.astronomy.recovery import _robust_noise_std
+    rng = np.random.default_rng(12)
+    prof = rng.normal(0.0, 1.0, size=64)
+    prof[10:15] = 25.0  # strong pulse
+    _, sigma_clip, est_name, n_kept = _robust_noise_std(prof, off_pulse_mask=None)
+    assert est_name == "clipped_mad"
+    assert n_kept >= 50
+    assert 0.5 < sigma_clip < 2.0
