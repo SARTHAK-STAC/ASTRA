@@ -14,11 +14,19 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from app.api import routes_analyses, routes_analysis, routes_datasets, routes_health
+from app.api import (
+    routes_analyses,
+    routes_analysis,
+    routes_datasets,
+    routes_health,
+    routes_observations,
+)
 from app.config import Settings
 from app.errors import register_exception_handlers
 from app.services import AnalysisService, DatasetService
+from app.services.observation_service import ObservationService
 from app.storage import DatasetStorage, ProvenanceStorage
+from app.storage.observations import ObservationStorage
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -37,14 +45,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     dataset_storage = DatasetStorage(resolved_settings)
     provenance_storage = ProvenanceStorage(resolved_settings)
+    observation_storage = ObservationStorage(resolved_settings)
     dataset_service = DatasetService(resolved_settings, dataset_storage, provenance_storage)
     analysis_service = AnalysisService(resolved_settings, dataset_service, provenance_storage)
+    observation_service = ObservationService(resolved_settings, observation_storage)
 
     app.state.settings = resolved_settings
     app.state.dataset_storage = dataset_storage
     app.state.provenance_storage = provenance_storage
+    app.state.observation_storage = observation_storage
     app.state.dataset_service = dataset_service
     app.state.analysis_service = analysis_service
+    app.state.observation_service = observation_service
 
     app.add_middleware(
         TrustedHostMiddleware,
@@ -58,5 +70,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(routes_datasets.router, prefix=prefix)
     app.include_router(routes_analysis.router, prefix=prefix)
     app.include_router(routes_analyses.router, prefix=prefix)
+    app.include_router(routes_observations.router, prefix=prefix)
 
     return app

@@ -52,9 +52,12 @@ class Settings:
     max_welch_nfft: int = 65_536
     max_peaks_limit: int = 200
     max_response_bytes: int = 16 * 1024 * 1024  # 16 MiB estimated JSON payload
+    max_observation_upload_bytes: int = 256 * 1024 * 1024  # 256 MiB per observation file
+    max_observation_storage_bytes: int = 2 * 1024 * 1024 * 1024  # 2 GiB cumulative observation quota
+    max_observation_block_elements: int = 65_536  # max float elements per JSON block response
     api_prefix: str = "/api/v1"
     app_name: str = "ASTRA Scientific Analysis API"
-    app_version: str = "0.2.0"
+    app_version: str = "0.3.0"
 
     @property
     def uploads_dir(self) -> Path:
@@ -68,10 +71,29 @@ class Settings:
     def analyses_dir(self) -> Path:
         return self.data_root / "analyses"
 
+    @property
+    def observations_dir(self) -> Path:
+        return self.data_root / "observations"
+
+    @property
+    def observations_files_dir(self) -> Path:
+        return self.observations_dir / "files"
+
+    @property
+    def observations_metadata_dir(self) -> Path:
+        return self.observations_dir / "metadata"
+
+    @property
+    def observations_provenance_dir(self) -> Path:
+        return self.observations_dir / "provenance"
+
     def ensure_directories(self) -> None:
         self.uploads_dir.mkdir(parents=True, exist_ok=True)
         self.metadata_dir.mkdir(parents=True, exist_ok=True)
         self.analyses_dir.mkdir(parents=True, exist_ok=True)
+        self.observations_files_dir.mkdir(parents=True, exist_ok=True)
+        self.observations_metadata_dir.mkdir(parents=True, exist_ok=True)
+        self.observations_provenance_dir.mkdir(parents=True, exist_ok=True)
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -94,4 +116,13 @@ class Settings:
             max_welch_nfft=_env_int("ASTRA_MAX_WELCH_NFFT", cls.max_welch_nfft),
             max_peaks_limit=_env_int("ASTRA_MAX_PEAKS_LIMIT", cls.max_peaks_limit),
             max_response_bytes=_env_int("ASTRA_MAX_RESPONSE_BYTES", cls.max_response_bytes),
+            max_observation_upload_bytes=_env_int(
+                "ASTRA_MAX_OBSERVATION_UPLOAD_BYTES", cls.max_observation_upload_bytes
+            ),
+            max_observation_storage_bytes=_env_int(
+                "ASTRA_MAX_OBSERVATION_STORAGE_BYTES", cls.max_observation_storage_bytes
+            ),
+            max_observation_block_elements=_env_int(
+                "ASTRA_MAX_OBSERVATION_BLOCK_ELEMENTS", cls.max_observation_block_elements
+            ),
         )

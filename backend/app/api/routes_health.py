@@ -35,5 +35,8 @@ def get_health(request: Request) -> HealthResponse:
             "max_welch_nfft": settings.max_welch_nfft,
             "max_peaks_limit": settings.max_peaks_limit,
             "max_response_bytes": settings.max_response_bytes,
+            "max_observation_upload_bytes": settings.max_observation_upload_bytes,
+            "max_observation_storage_bytes": settings.max_observation_storage_bytes,
+            "max_observation_block_elements": settings.max_observation_block_elements,
         },
     )

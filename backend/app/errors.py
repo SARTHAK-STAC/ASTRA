@@ -45,6 +45,15 @@ class AnalysisNotFoundError(AstraAPIError):
         )
 
 
+class ObservationNotFoundError(AstraAPIError):
+    def __init__(self, observation_id: str) -> None:
+        super().__init__(
+            f"Observation '{observation_id}' was not found.",
+            status_code=status.HTTP_404_NOT_FOUND,
+            error_code="observation_not_found",
+        )
+
+
 class CorruptedRecordError(AstraAPIError):
     def __init__(self, message: str, *, error_code: str = "corrupted_record") -> None:
         super().__init__(
