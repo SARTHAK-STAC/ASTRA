@@ -4,9 +4,9 @@
 
 ## Current development stage
 
-**Milestone: v0.1 — Scientific Engine Foundation**
+**Milestone: v0.2 — Stage 2 Scientific Analysis API**
 
-This release implements the modular, well-tested Python signal-processing foundation only. It does **not** yet include the FastAPI backend, React frontend, machine learning anomaly detection, satellite tracking, 3D visualization, or audio sonification playback.
+ASTRA now includes the modular v0.1 scientific signal-processing engine (`astra/`) and the v0.2 FastAPI backend (`backend/app/`) with dataset management, analysis endpoints (preview, FFT, peaks, Welch PSD, STFT, features), resource limits, and persistent analysis provenance. It does **not** yet include a React frontend, ML inference, pulsar dedispersion/folding, PSRFITS/filterbank ingestion, or hardware integration.
 
 > [!NOTE]
 > All files in `datasets/samples/` are deterministic **synthetic engineering test signals**. They are **not** real astronomical observations and must never be presented as detections or discoveries.
@@ -116,11 +116,20 @@ print(features.to_dict())
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 
+### 6. Start the FastAPI scientific analysis server
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn app.main:create_app --factory --app-dir backend --host 127.0.0.1
+```
+
 ## Documentation
 
+- [API reference & provenance](docs/api.md)
 - [Architecture overview](docs/architecture.md)
 - [Signal processing mathematics](docs/signal_processing.md)
 - [Supported file formats](docs/supported_formats.md)
+- [Integrated validation](docs/integrated_validation.md)
+- [Benchmarking](docs/benchmarking.md)
 
 ## Current limitations
 
