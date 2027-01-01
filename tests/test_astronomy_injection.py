@@ -200,3 +200,91 @@ def test_zero_amplitude_injection_is_identity_and_negative_control() -> None:
     _, _, rep = run_injection_recovery(inj, cfg, n_bin=32)
     assert rep.metrics.classification == "negative_control"
     assert rep.metrics.injected_amplitude == 0.0
+
+
+def test_bandpass_rfi_aware_std_matches_independent_calculation() -> None:
+    """Verify bandpass_rfi_aware_std matches an independent NumPy std calculation."""
+    from astra.astronomy.injection import compute_rfi_channel_mask
+
+    rng = np.random.default_rng(321)
+    n_time, n_chan = 2000, 16
+    sigmas = np.linspace(1.0, 3.5, n_chan)
+    bg = rng.normal(0.0, 1.0, size=(n_time, 1, 1, n_chan)) * sigmas[None, None, None, :]
+    bg += np.linspace(50.0, 1500.0, n_chan)[None, None, None, :]
+    bg[:, 0, 0, 0] = 100.0  # dead channel
+    bg[:, 0, 0, 5] = rng.normal(0.0, 400.0, size=n_time)  # extreme RFI channel
+    freqs = FrequencyAxis(n_chan=n_chan, centers_mhz=np.linspace(1500.0, 1200.0, n_chan))
+
+    good, dead, rfi = compute_rfi_channel_mask(bg)
+    assert int(np.sum(dead)) == 1 and bool(dead[0])
+    assert int(np.sum(rfi)) == 1 and bool(rfi[5])
+
+    ch_std = np.std(bg.reshape(-1, n_chan), axis=0)
+    expected_eff_std = float(np.sqrt(np.sum(ch_std[good] ** 2)) / np.sum(good))
+    target_snr = 2.0
+    cfg = InjectionConfig(
+        period_s=0.05,
+        dm_pc_cm3=10.0,
+        target_snr=target_snr,
+        snr_calibration="bandpass_rfi_aware_std",
+    )
+    inj = inject_pulsar_signal(bg, freqs, tsamp_s=0.001, config=cfg, channel_weights=good.astype(np.float64))
+
+    assert inj.provenance.parameters["bg_bandpass_rfi_aware_std"] == pytest.approx(expected_eff_std, rel=1e-12)
+    assert inj.provenance.parameters["flagged_channel_indices"] == (0, 5)
+    assert inj.provenance.parameters["channel_weights_supplied"] is True
+    assert inj.provenance.amplitude_used == pytest.approx(target_snr * expected_eff_std, rel=1e-12)
+    assert inj.provenance.measured_pre_fold_snr == pytest.approx(target_snr, rel=1e-12)
+
+
+def test_rfi_mask_propagation_prevents_recovery_degradation() -> None:
+    """Regression test: propagating zero-weight RFI mask prevents noise inflation in recovery."""
+    from astra.astronomy.dedispersion import dedisperse_array
+    from astra.astronomy.injection import compute_rfi_channel_mask
+    from astra.astronomy.recovery import run_injection_recovery
+
+    rng = np.random.default_rng(99)
+    n_time, n_chan = 2048, 32
+    bg = rng.normal(0.0, 1.0, size=(n_time, 1, 1, n_chan))
+    bg[:, 0, 0, 10] = rng.normal(0.0, 200.0, size=n_time)  # severe RFI channel
+    freqs = FrequencyAxis(n_chan=n_chan, centers_mhz=np.linspace(1500.0, 1200.0, n_chan))
+    good, _, rfi = compute_rfi_channel_mask(bg)
+    assert bool(rfi[10])
+
+    # Zero-weight exclusion matches dropping the channel before dedispersion
+    cw = good.astype(np.float64)
+    ts_masked = dedisperse_array(bg, freqs, 0.001, 5.0, channel_weights=cw, output_mode="timeseries").data
+    freqs_drop = FrequencyAxis(n_chan=int(np.sum(good)), centers_mhz=freqs.get_centers()[good])
+    ts_dropped = dedisperse_array(bg[:, :, :, good], freqs_drop, 0.001, 5.0, output_mode="timeseries").data
+    np.testing.assert_allclose(ts_masked, ts_dropped, rtol=1e-12, atol=1e-12)
+
+    cfg = InjectionConfig(
+        period_s=0.05,
+        dm_pc_cm3=5.0,
+        target_snr=2.5,
+        snr_calibration="bandpass_rfi_aware_std",
+    )
+    inj_unmasked = inject_pulsar_signal(bg, freqs, 0.001, cfg)
+    inj_masked = inject_pulsar_signal(bg, freqs, 0.001, cfg, channel_weights=cw)
+    _, _, rep_unmasked = run_injection_recovery(inj_unmasked, cfg, n_bin=32)
+    _, _, rep_masked = run_injection_recovery(inj_masked, cfg, n_bin=32)
+
+    # Under unmasked Stage 4.1 behavior, channel 10 destroys recovered SNR; masked recovers cleanly
+    assert rep_masked.metrics.classification == "recovered"
+    assert (rep_masked.metrics.recovered_snr or 0.0) > (rep_unmasked.metrics.recovered_snr or 0.0) + 5.0
+
+
+def test_invalid_channel_weights_rejected() -> None:
+    """Invalid channel_weights must raise StructuralValidationError, never silently revert."""
+    bg = np.ones((128, 1, 1, 8), dtype=np.float64)
+    freqs = FrequencyAxis(n_chan=8, centers_mhz=np.linspace(1500.0, 1200.0, 8))
+    cfg = InjectionConfig(period_s=0.05, dm_pc_cm3=1.0, amplitude=1.0)
+    for bad in [
+        np.ones(7, dtype=np.float64),
+        np.ones((8, 1), dtype=np.float64),
+        np.array([1.0, -1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]),
+        np.array([1.0, np.nan, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]),
+        np.ones(8, dtype=bool),
+    ]:
+        with pytest.raises(StructuralValidationError):
+            inject_pulsar_signal(bg, freqs, 0.001, cfg, channel_weights=bad)

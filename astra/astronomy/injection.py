@@ -37,13 +37,45 @@ from astra.astronomy.products import DEFAULT_DISPERSION_CONSTANT, _to_immutable_
 
 INJECTION_ENGINE_VERSION: str = "0.5.0"
 PulseShape = Literal["gaussian", "narrow_gaussian", "broad_gaussian", "multi_component"]
-SnrCalibrationMode = Literal["global_std", "bandpass_robust_mad"]
+SnrCalibrationMode = Literal["global_std", "bandpass_robust_mad", "bandpass_rfi_aware_std"]
 VALID_PULSE_SHAPES: frozenset[str] = frozenset(
     {"gaussian", "narrow_gaussian", "broad_gaussian", "multi_component"}
 )
-VALID_SNR_CALIBRATIONS: frozenset[str] = frozenset({"global_std", "bandpass_robust_mad"})
+VALID_SNR_CALIBRATIONS: frozenset[str] = frozenset(
+    {"global_std", "bandpass_robust_mad", "bandpass_rfi_aware_std"}
+)
 _FWHM_TO_SIGMA: float = 1.0 / (2.0 * math.sqrt(2.0 * math.log(2.0)))
 _MAD_TO_STD: float = 1.4826
+
+
+def compute_rfi_channel_mask(
+    data: np.ndarray,
+    *,
+    mad_sigma_threshold: float = 5.0,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Identify dead and extreme-RFI frequency channels using robust per-channel MAD.
+
+    Returns ``(good_mask, dead_mask, rfi_mask)``, each a 1D boolean array of length ``n_chan``.
+    """
+    arr = np.asarray(data)
+    if arr.ndim != 4 or arr.size == 0:
+        raise StructuralValidationError(
+            f"data must be a non-empty 4D array (n_time, n_if, n_pol, n_chan), got shape {arr.shape}."
+        )
+    thresh = _validate_real_positive(mad_sigma_threshold, "mad_sigma_threshold")
+    n_chan = arr.shape[3]
+    ch_flat = arr.reshape(-1, n_chan).astype(np.float64, copy=False)
+    ch_med = np.nanmedian(ch_flat, axis=0)
+    ch_mad_std = _MAD_TO_STD * np.nanmedian(np.abs(ch_flat - ch_med[None, :]), axis=0)
+    med_ch_mad = float(np.nanmedian(ch_mad_std)) if ch_mad_std.size > 0 else 0.0
+    dead_mask = (~np.isfinite(ch_mad_std)) | (ch_mad_std <= 0.0)
+    rfi_mask = (
+        np.isfinite(ch_mad_std) & (ch_mad_std > thresh * med_ch_mad)
+        if med_ch_mad > 0.0
+        else np.zeros(n_chan, dtype=bool)
+    )
+    good_mask = (~dead_mask) & (~rfi_mask)
+    return good_mask, dead_mask, rfi_mask
 
 
 def _validate_real_positive(value: Any, name: str) -> float:
@@ -293,6 +325,23 @@ def inject_pulsar_signal(
     if out_dt not in (np.dtype(np.float32), np.dtype(np.float64)):
         raise MetadataValidationError(f"output_dtype must be float32 or float64, got {output_dtype!r}.")
 
+    if channel_weights is not None:
+        cw = np.asarray(channel_weights)
+        if cw.ndim != 1 or cw.shape[0] != n_chan:
+            raise StructuralValidationError(
+                f"channel_weights must be 1D with shape ({n_chan},), got {cw.shape}."
+            )
+        if cw.dtype == np.bool_ or np.issubdtype(cw.dtype, np.complexfloating) or not np.issubdtype(cw.dtype, np.number):
+            raise StructuralValidationError(
+                f"channel_weights must be real-valued numeric (non-bool), got dtype {cw.dtype}."
+            )
+        cw_f64 = cw.astype(np.float64, copy=True)
+        if not np.all(np.isfinite(cw_f64)) or np.any(cw_f64 < 0.0):
+            raise StructuralValidationError(
+                "channel_weights must contain only finite non-negative values."
+            )
+        channel_weights = cw_f64
+
     # Defensive working copy — original array is untouched
     work = np.array(arr, dtype=np.float64, copy=True)
 
@@ -302,21 +351,24 @@ def inject_pulsar_signal(
         work += rng.normal(0.0, config.add_noise_std, size=work.shape)
 
     bg_global_std = float(np.nanstd(work))
-    # Per-channel robust noise (1.4826 * MAD along time axis), immune to static bandpass slope
+    # Shared dead/RFI channel screen (1.4826 * MAD along time axis), immune to static bandpass slope
     ch_flat = work.reshape(-1, n_chan)
     ch_med = np.nanmedian(ch_flat, axis=0)
     ch_mad_std = _MAD_TO_STD * np.nanmedian(np.abs(ch_flat - ch_med[None, :]), axis=0)
-    med_ch_mad = float(np.nanmedian(ch_mad_std)) if ch_mad_std.size > 0 else 0.0
-    dead_mask = (~np.isfinite(ch_mad_std)) | (ch_mad_std <= 0.0)
-    rfi_mask = (
-        np.isfinite(ch_mad_std) & (ch_mad_std > 5.0 * med_ch_mad)
-        if med_ch_mad > 0.0
-        else np.zeros(n_chan, dtype=bool)
-    )
-    good_mask = (~dead_mask) & (~rfi_mask)
-    n_good = int(np.sum(good_mask))
+    ch_std = np.nanstd(ch_flat, axis=0)
+    good_mask, dead_mask, rfi_mask = compute_rfi_channel_mask(work, mad_sigma_threshold=5.0)
+    if channel_weights is not None:
+        eff_good = good_mask & (channel_weights > 0.0)
+    else:
+        eff_good = good_mask
+    n_good = int(np.sum(eff_good))
     bp_eff_std = (
-        float(math.sqrt(float(np.sum(ch_mad_std[good_mask] ** 2))) / float(n_good))
+        float(math.sqrt(float(np.sum(ch_mad_std[eff_good] ** 2))) / float(n_good))
+        if n_good > 0
+        else 0.0
+    )
+    bp_rfi_aware_std = (
+        float(math.sqrt(float(np.sum(ch_std[eff_good] ** 2))) / float(n_good))
         if n_good > 0
         else 0.0
     )
@@ -330,6 +382,13 @@ def inject_pulsar_signal(
                 "Cannot compute amplitude from bandpass_robust_mad on zero-variance or non-finite background."
             )
         amp_used = float(config.target_snr) * bp_eff_std
+    elif config.snr_calibration == "bandpass_rfi_aware_std":
+        assert config.target_snr is not None
+        if not math.isfinite(bp_rfi_aware_std) or bp_rfi_aware_std <= 0.0:
+            raise MetadataValidationError(
+                "Cannot compute amplitude from bandpass_rfi_aware_std on zero-variance or non-finite background."
+            )
+        amp_used = float(config.target_snr) * bp_rfi_aware_std
     else:
         assert config.target_snr is not None
         if not math.isfinite(bg_global_std) or bg_global_std <= 0.0:
@@ -337,8 +396,6 @@ def inject_pulsar_signal(
                 "Cannot compute amplitude from target_snr on a zero-variance or non-finite background."
             )
         amp_used = float(config.target_snr) * bg_global_std / math.sqrt(float(n_chan))
-
-    bg_std = bg_global_std if config.snr_calibration == "global_std" else bp_eff_std
 
     ref_freq = (
         float(np.max(freqs))
@@ -362,6 +419,8 @@ def inject_pulsar_signal(
     measured_snr = (
         (amp_used / bp_eff_std)
         if (config.snr_calibration == "bandpass_robust_mad" and math.isfinite(bp_eff_std) and bp_eff_std > 0.0)
+        else (amp_used / bp_rfi_aware_std)
+        if (config.snr_calibration == "bandpass_rfi_aware_std" and math.isfinite(bp_rfi_aware_std) and bp_rfi_aware_std > 0.0)
         else (amp_used * math.sqrt(float(n_chan)) / bg_global_std)
         if (math.isfinite(bg_global_std) and bg_global_std > 0.0)
         else None
@@ -393,9 +452,12 @@ def inject_pulsar_signal(
             "snr_calibration": config.snr_calibration,
             "bg_global_std": bg_global_std,
             "bg_bandpass_effective_std": bp_eff_std,
+            "bg_bandpass_rfi_aware_std": bp_rfi_aware_std,
             "n_good_channels": n_good,
             "n_dead_channels": int(np.sum(dead_mask)),
             "n_flagged_rfi_channels": int(np.sum(rfi_mask)),
+            "flagged_channel_indices": tuple(int(i) for i in np.flatnonzero(~eff_good).tolist()),
+            "channel_weights_supplied": channel_weights is not None,
             "output_dtype": str(out_dt),
             "freq_min_mhz": float(np.min(freqs)),
             "freq_max_mhz": float(np.max(freqs)),
