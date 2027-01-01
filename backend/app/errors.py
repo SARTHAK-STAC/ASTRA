@@ -54,6 +54,35 @@ class ObservationNotFoundError(AstraAPIError):
         )
 
 
+class ProductNotFoundError(AstraAPIError):
+    def __init__(self, product_id: str) -> None:
+        super().__init__(
+            f"Processing product '{product_id}' was not found.",
+            status_code=status.HTTP_404_NOT_FOUND,
+            error_code="product_not_found",
+        )
+
+
+class ProcessingIncompatibleError(AstraAPIError):
+    def __init__(self, message: str, *, details: dict[str, Any] | None = None) -> None:
+        super().__init__(
+            message,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            error_code="processing_incompatible",
+            details=details,
+        )
+
+
+class ResourceConflictError(AstraAPIError):
+    def __init__(self, message: str, *, details: dict[str, Any] | None = None) -> None:
+        super().__init__(
+            message,
+            status_code=status.HTTP_409_CONFLICT,
+            error_code="resource_conflict",
+            details=details,
+        )
+
+
 class CorruptedRecordError(AstraAPIError):
     def __init__(self, message: str, *, error_code: str = "corrupted_record") -> None:
         super().__init__(

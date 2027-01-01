@@ -55,9 +55,46 @@ class Settings:
     max_observation_upload_bytes: int = 256 * 1024 * 1024  # 256 MiB per observation file
     max_observation_storage_bytes: int = 2 * 1024 * 1024 * 1024  # 2 GiB cumulative observation quota
     max_observation_block_elements: int = 65_536  # max float elements per JSON block response
+    max_stored_products: int = 1_000  # prevents unbounded metadata directory growth
+    max_product_bytes: int = 256 * 1024 * 1024  # 256 MiB single product payload limit
+    max_product_storage_bytes: int = 2 * 1024 * 1024 * 1024  # 2 GiB cumulative product quota
+    max_product_elements: int = 33_554_432  # 32M elements max before allocation (~256 MiB float64)
+    max_product_response_elements: int = 65_536  # max elements per JSON /data slice
+    max_fold_bins: int = 4_096  # prevents excessive phase-bin memory allocation
     api_prefix: str = "/api/v1"
     app_name: str = "ASTRA Scientific Analysis API"
     app_version: str = "0.3.0"
+
+    def __post_init__(self) -> None:
+        int_fields = (
+            "max_upload_bytes",
+            "max_total_storage_bytes",
+            "max_preview_samples",
+            "max_fft_size",
+            "max_response_bins",
+            "max_stft_cells",
+            "max_stft_nperseg",
+            "max_stft_nfft",
+            "max_welch_nperseg",
+            "max_welch_nfft",
+            "max_peaks_limit",
+            "max_response_bytes",
+            "max_observation_upload_bytes",
+            "max_observation_storage_bytes",
+            "max_observation_block_elements",
+            "max_stored_products",
+            "max_product_bytes",
+            "max_product_storage_bytes",
+            "max_product_elements",
+            "max_product_response_elements",
+            "max_fold_bins",
+        )
+        for name in int_fields:
+            val = getattr(self, name)
+            if isinstance(val, bool) or not isinstance(val, int) or val < 1:
+                raise ValueError(
+                    f"Settings.{name} must be a positive integer (not bool), got {val!r}."
+                )
 
     @property
     def uploads_dir(self) -> Path:
@@ -87,6 +124,22 @@ class Settings:
     def observations_provenance_dir(self) -> Path:
         return self.observations_dir / "provenance"
 
+    @property
+    def products_dir(self) -> Path:
+        return self.data_root / "products"
+
+    @property
+    def products_payloads_dir(self) -> Path:
+        return self.products_dir / "payloads"
+
+    @property
+    def products_metadata_dir(self) -> Path:
+        return self.products_dir / "metadata"
+
+    @property
+    def products_provenance_dir(self) -> Path:
+        return self.products_dir / "provenance"
+
     def ensure_directories(self) -> None:
         self.uploads_dir.mkdir(parents=True, exist_ok=True)
         self.metadata_dir.mkdir(parents=True, exist_ok=True)
@@ -94,6 +147,9 @@ class Settings:
         self.observations_files_dir.mkdir(parents=True, exist_ok=True)
         self.observations_metadata_dir.mkdir(parents=True, exist_ok=True)
         self.observations_provenance_dir.mkdir(parents=True, exist_ok=True)
+        self.products_payloads_dir.mkdir(parents=True, exist_ok=True)
+        self.products_metadata_dir.mkdir(parents=True, exist_ok=True)
+        self.products_provenance_dir.mkdir(parents=True, exist_ok=True)
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -125,4 +181,14 @@ class Settings:
             max_observation_block_elements=_env_int(
                 "ASTRA_MAX_OBSERVATION_BLOCK_ELEMENTS", cls.max_observation_block_elements
             ),
+            max_stored_products=_env_int("ASTRA_MAX_STORED_PRODUCTS", cls.max_stored_products),
+            max_product_bytes=_env_int("ASTRA_MAX_PRODUCT_BYTES", cls.max_product_bytes),
+            max_product_storage_bytes=_env_int(
+                "ASTRA_MAX_PRODUCT_STORAGE_BYTES", cls.max_product_storage_bytes
+            ),
+            max_product_elements=_env_int("ASTRA_MAX_PRODUCT_ELEMENTS", cls.max_product_elements),
+            max_product_response_elements=_env_int(
+                "ASTRA_MAX_PRODUCT_RESPONSE_ELEMENTS", cls.max_product_response_elements
+            ),
+            max_fold_bins=_env_int("ASTRA_MAX_FOLD_BINS", cls.max_fold_bins),
         )
