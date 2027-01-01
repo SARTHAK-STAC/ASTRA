@@ -29,6 +29,21 @@ from astra.astronomy.folding import (
     compute_pulse_phase,
     fold_product,
 )
+from astra.astronomy.injection import (
+    INJECTION_ENGINE_VERSION,
+    InjectedObservation,
+    InjectionConfig,
+    InjectionProvenance,
+    PulseComponent,
+    evaluate_pulse_profile,
+    inject_pulsar_signal,
+)
+from astra.astronomy.recovery import (
+    RecoveryMetrics,
+    RecoveryReport,
+    evaluate_recovery,
+    run_injection_recovery,
+)
 from astra.astronomy.metadata import (
     CalibrationMetadata,
     FrequencyOrder,
@@ -128,7 +143,18 @@ __all__ = [
     "compute_pulse_phase",
     "dedisperse_array",
     "dedisperse_observation",
+    "INJECTION_ENGINE_VERSION",
+    "InjectedObservation",
+    "InjectionConfig",
+    "InjectionProvenance",
+    "PulseComponent",
+    "RecoveryMetrics",
+    "RecoveryReport",
+    "evaluate_pulse_profile",
+    "evaluate_recovery",
     "fold_product",
+    "inject_pulsar_signal",
+    "run_injection_recovery",
     "validate_metadata",
     "validate_observation",
     "validate_processing_compatibility",
