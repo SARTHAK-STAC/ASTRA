@@ -19,12 +19,14 @@ from app.api import (
     routes_analysis,
     routes_datasets,
     routes_health,
+    routes_injections,
     routes_observations,
     routes_products,
 )
 from app.config import Settings
 from app.errors import register_exception_handlers
 from app.services import AnalysisService, DatasetService
+from app.services.injection_service import InjectionService
 from app.services.observation_service import ObservationService
 from app.services.processing_service import ProcessingService
 from app.storage import DatasetStorage, ProvenanceStorage
@@ -54,6 +56,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     analysis_service = AnalysisService(resolved_settings, dataset_service, provenance_storage)
     observation_service = ObservationService(resolved_settings, observation_storage)
     processing_service = ProcessingService(resolved_settings, observation_storage, product_storage)
+    injection_service = InjectionService(resolved_settings, observation_storage)
 
     app.state.settings = resolved_settings
     app.state.dataset_storage = dataset_storage
@@ -64,6 +67,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.analysis_service = analysis_service
     app.state.observation_service = observation_service
     app.state.processing_service = processing_service
+    app.state.injection_service = injection_service
 
     app.add_middleware(
         TrustedHostMiddleware,
@@ -79,5 +83,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(routes_analyses.router, prefix=prefix)
     app.include_router(routes_observations.router, prefix=prefix)
     app.include_router(routes_products.router, prefix=prefix)
+    app.include_router(routes_injections.router, prefix=prefix)
 
     return app
