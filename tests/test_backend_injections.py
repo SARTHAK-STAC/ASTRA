@@ -123,3 +123,67 @@ def test_injection_recovery_api_end_to_end(tmp_path: Path) -> None:
         f"/api/v1/injections/{inj_id}/recover",
         json={"n_bin": 512},
     ).status_code == 413
+
+
+def test_injection_persists_across_backend_restart_and_detects_corruption(tmp_path: Path) -> None:
+    # 1. Start app #1, upload obs, create injection
+    obs_bytes = _build_noisy_sigproc()
+    app1 = create_app(Settings(data_root=tmp_path, max_fold_bins=128))
+    client1 = make_client(app1)
+    r_obs = client1.post(
+        "/api/v1/observations",
+        files={"file": ("bg.fil", obs_bytes, "application/octet-stream")},
+    )
+    assert r_obs.status_code == 201
+    obs_id = r_obs.json()["observation_id"]
+    orig_sha = r_obs.json()["sha256"]
+
+    r_inj = client1.post(
+        f"/api/v1/observations/{obs_id}/injections",
+        json={
+            "period_s": 0.05,
+            "dm_pc_cm3": 3.0,
+            "pulse_width": 0.04,
+            "pulse_shape": "gaussian",
+            "amplitude": 4.0,
+            "phase0": 0.3,
+            "seed": 42,
+        },
+    )
+    assert r_inj.status_code == 201
+    inj_id = r_inj.json()["injection_id"]
+
+    # 2. Simulate full backend restart: brand-new app instance on same storage root
+    del client1, app1
+    app2 = create_app(Settings(data_root=tmp_path, max_fold_bins=128))
+    client2 = make_client(app2)
+
+    # Retrieve injection & run recovery AFTER restart
+    r_get = client2.get(f"/api/v1/injections/{inj_id}")
+    assert r_get.status_code == 200
+    assert r_get.json()["source_sha256"] == orig_sha
+
+    r_rec = client2.post(f"/api/v1/injections/{inj_id}/recover", json={"n_bin": 64})
+    assert r_rec.status_code == 201, r_rec.text
+    rec = r_rec.json()
+    assert rec["classification"] == "recovered"
+    assert rec["metrics"]["profile_correlation"] > 0.9
+
+    # Original observation SHA-256 unchanged
+    obs_after = client2.get(f"/api/v1/observations/{obs_id}").json()
+    assert obs_after["sha256"] == orig_sha
+
+    # 3. Corrupted payload triggers 500 corrupted_record (not silent wrong data)
+    pay_path = tmp_path / "injections" / "payloads" / f"{inj_id}.npz"
+    raw = bytearray(pay_path.read_bytes())
+    raw[-1] ^= 0xFF
+    pay_path.write_bytes(bytes(raw))
+    r_corrupt = client2.post(f"/api/v1/injections/{inj_id}/recover", json={"n_bin": 64})
+    assert r_corrupt.status_code == 500
+    assert r_corrupt.json()["error"]["code"] == "corrupted_record"
+
+    # 4. Missing payload triggers 500 corrupted_record
+    pay_path.unlink()
+    r_missing = client2.post(f"/api/v1/injections/{inj_id}/recover", json={"n_bin": 64})
+    assert r_missing.status_code == 500
+    assert r_missing.json()["error"]["code"] == "corrupted_record"
