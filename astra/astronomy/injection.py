@@ -37,10 +37,13 @@ from astra.astronomy.products import DEFAULT_DISPERSION_CONSTANT, _to_immutable_
 
 INJECTION_ENGINE_VERSION: str = "0.5.0"
 PulseShape = Literal["gaussian", "narrow_gaussian", "broad_gaussian", "multi_component"]
+SnrCalibrationMode = Literal["global_std", "bandpass_robust_mad"]
 VALID_PULSE_SHAPES: frozenset[str] = frozenset(
     {"gaussian", "narrow_gaussian", "broad_gaussian", "multi_component"}
 )
+VALID_SNR_CALIBRATIONS: frozenset[str] = frozenset({"global_std", "bandpass_robust_mad"})
 _FWHM_TO_SIGMA: float = 1.0 / (2.0 * math.sqrt(2.0 * math.log(2.0)))
+_MAD_TO_STD: float = 1.4826
 
 
 def _validate_real_positive(value: Any, name: str) -> float:
@@ -103,6 +106,7 @@ class InjectionConfig:
     seed: int | None = None
     components: tuple[PulseComponent, ...] | None = None
     add_noise_std: float = 0.0  # optional additive Gaussian noise std for synthetic tests
+    snr_calibration: SnrCalibrationMode = "global_std"  # explicit, backward-compatible
 
     def __post_init__(self) -> None:
         _validate_real_positive(self.period_s, "period_s")
@@ -141,6 +145,14 @@ class InjectionConfig:
         ):
             raise MetadataValidationError(f"seed must be a non-negative int or None, got {self.seed!r}.")
         _validate_real_nonneg(self.add_noise_std, "add_noise_std")
+        if (
+            not isinstance(self.snr_calibration, str)
+            or self.snr_calibration not in VALID_SNR_CALIBRATIONS
+        ):
+            raise MetadataValidationError(
+                f"Unsupported snr_calibration {self.snr_calibration!r}. "
+                f"Expected one of {sorted(VALID_SNR_CALIBRATIONS)}."
+            )
         if self.components is not None:
             if len(self.components) == 0:
                 raise MetadataValidationError("components must be non-empty when supplied.")
@@ -289,16 +301,44 @@ def inject_pulsar_signal(
     if config.add_noise_std > 0.0:
         work += rng.normal(0.0, config.add_noise_std, size=work.shape)
 
-    bg_std = float(np.nanstd(work))
+    bg_global_std = float(np.nanstd(work))
+    # Per-channel robust noise (1.4826 * MAD along time axis), immune to static bandpass slope
+    ch_flat = work.reshape(-1, n_chan)
+    ch_med = np.nanmedian(ch_flat, axis=0)
+    ch_mad_std = _MAD_TO_STD * np.nanmedian(np.abs(ch_flat - ch_med[None, :]), axis=0)
+    med_ch_mad = float(np.nanmedian(ch_mad_std)) if ch_mad_std.size > 0 else 0.0
+    dead_mask = (~np.isfinite(ch_mad_std)) | (ch_mad_std <= 0.0)
+    rfi_mask = (
+        np.isfinite(ch_mad_std) & (ch_mad_std > 5.0 * med_ch_mad)
+        if med_ch_mad > 0.0
+        else np.zeros(n_chan, dtype=bool)
+    )
+    good_mask = (~dead_mask) & (~rfi_mask)
+    n_good = int(np.sum(good_mask))
+    bp_eff_std = (
+        float(math.sqrt(float(np.sum(ch_mad_std[good_mask] ** 2))) / float(n_good))
+        if n_good > 0
+        else 0.0
+    )
+
     if config.amplitude is not None:
         amp_used = float(config.amplitude)
+    elif config.snr_calibration == "bandpass_robust_mad":
+        assert config.target_snr is not None
+        if not math.isfinite(bp_eff_std) or bp_eff_std <= 0.0:
+            raise MetadataValidationError(
+                "Cannot compute amplitude from bandpass_robust_mad on zero-variance or non-finite background."
+            )
+        amp_used = float(config.target_snr) * bp_eff_std
     else:
         assert config.target_snr is not None
-        if not math.isfinite(bg_std) or bg_std <= 0.0:
+        if not math.isfinite(bg_global_std) or bg_global_std <= 0.0:
             raise MetadataValidationError(
                 "Cannot compute amplitude from target_snr on a zero-variance or non-finite background."
             )
-        amp_used = float(config.target_snr) * bg_std / math.sqrt(float(n_chan))
+        amp_used = float(config.target_snr) * bg_global_std / math.sqrt(float(n_chan))
+
+    bg_std = bg_global_std if config.snr_calibration == "global_std" else bp_eff_std
 
     ref_freq = (
         float(np.max(freqs))
@@ -320,8 +360,10 @@ def inject_pulsar_signal(
         work[:, :, :, c] += pulse_c[:, None, None]
 
     measured_snr = (
-        (amp_used * math.sqrt(float(n_chan)) / bg_std)
-        if (math.isfinite(bg_std) and bg_std > 0.0)
+        (amp_used / bp_eff_std)
+        if (config.snr_calibration == "bandpass_robust_mad" and math.isfinite(bp_eff_std) and bp_eff_std > 0.0)
+        else (amp_used * math.sqrt(float(n_chan)) / bg_global_std)
+        if (math.isfinite(bg_global_std) and bg_global_std > 0.0)
         else None
     )
     pol_meta = polarization if polarization is not None else PolarizationMetadata(n_pol=n_pol)
@@ -348,6 +390,12 @@ def inject_pulsar_signal(
         injected_at_utc=datetime.now(UTC).isoformat(),
         parameters={
             "add_noise_std": config.add_noise_std,
+            "snr_calibration": config.snr_calibration,
+            "bg_global_std": bg_global_std,
+            "bg_bandpass_effective_std": bp_eff_std,
+            "n_good_channels": n_good,
+            "n_dead_channels": int(np.sum(dead_mask)),
+            "n_flagged_rfi_channels": int(np.sum(rfi_mask)),
             "output_dtype": str(out_dt),
             "freq_min_mhz": float(np.min(freqs)),
             "freq_max_mhz": float(np.max(freqs)),

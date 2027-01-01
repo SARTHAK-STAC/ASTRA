@@ -123,3 +123,29 @@ def test_target_snr_and_validation_errors() -> None:
         InjectionConfig(period_s=0.05, dm_pc_cm3=1.0, amplitude=1.0, seed=-1)
     with pytest.raises(StructuralValidationError):
         inject_pulsar_signal(np.zeros((20, 4)), freq_axis, 1e-3, InjectionConfig(period_s=0.05, dm_pc_cm3=0.0, amplitude=0.0))
+
+
+def test_bandpass_robust_mad_ignores_static_bandpass_and_rfi() -> None:
+    rng = np.random.default_rng(123)
+    n_time, n_chan = 1000, 16
+    # Base white noise sigma=1.0 per channel
+    bg = rng.normal(0.0, 1.0, size=(n_time, 1, 1, n_chan))
+    # Huge static bandpass slope (0..5000) + 1 severe RFI channel (sigma=100)
+    bg += np.linspace(0.0, 5000.0, n_chan)[None, None, None, :]
+    bg[:, :, :, 7] = rng.normal(0.0, 100.0, size=(n_time, 1, 1))
+    freqs = np.linspace(1500.0, 1300.0, n_chan)
+    freq_axis = FrequencyAxis(n_chan=n_chan, centers_mhz=freqs)
+
+    cfg_old = InjectionConfig(period_s=0.05, dm_pc_cm3=1.0, target_snr=5.0, snr_calibration="global_std")
+    cfg_new = InjectionConfig(period_s=0.05, dm_pc_cm3=1.0, target_snr=5.0, snr_calibration="bandpass_robust_mad")
+    inj_old = inject_pulsar_signal(bg, freq_axis, 1e-3, cfg_old)
+    inj_new = inject_pulsar_signal(bg, freq_axis, 1e-3, cfg_new)
+
+    # Ideal amplitude for 15 good white-noise channels (sigma=1.0) at target_snr=5.0 is ~5.0 / sqrt(15) = 1.29
+    expected_amp = 5.0 / np.sqrt(15.0)
+    assert np.isclose(inj_new.provenance.amplitude_used, expected_amp, rtol=0.15)
+    assert inj_new.provenance.parameters["n_flagged_rfi_channels"] == 1
+    assert inj_old.provenance.amplitude_used > 100.0 * inj_new.provenance.amplitude_used
+
+    with pytest.raises(MetadataValidationError, match="snr_calibration"):
+        InjectionConfig(period_s=0.05, dm_pc_cm3=1.0, target_snr=5.0, snr_calibration="unknown")  # type: ignore[arg-type]
