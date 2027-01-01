@@ -341,3 +341,34 @@ def test_dedisperse_observation_streams_and_preserves_provenance() -> None:
     assert res.provenance is not None
     assert res.provenance.source_observation_id == "obs-stub-1"
     assert res.provenance.source_sha256 == "deadbeef"
+
+
+def test_dedisperse_observation_constant_2d_weights_vs_varying() -> None:
+    n_time = 100
+    freqs = np.linspace(1500.0, 1400.0, 4)
+    data = np.ones((n_time, 1, 1, 4), dtype=np.float64)
+    base_kwargs = dict(
+        observation_id="obs-2d-w",
+        data_format="stub",
+        mode=ObservationMode.SEARCH,
+        shape=data.shape,
+        axis_names=("time", "if", "pol", "chan"),
+        n_if=1,
+        polarization=PolarizationMetadata(n_pol=1),
+        freq_axis=FrequencyAxis(n_chan=4, centers_mhz=freqs),
+        time_axis=TimeAxis(n_samples=n_time, tsamp_s=1e-3),
+    )
+
+    # Identical rows in 2D DAT_WTS collapse safely to static 1D weights
+    w_const = np.tile(np.array([1.0, 2.0, 3.0, 4.0]), (5, 1))
+    ds_const = ObservationDataset(**base_kwargs, channel_weights=w_const)
+    res = dedisperse_observation(_StubSearchReader(data, ds_const), 0.0)
+    assert np.allclose(res.data, 1.0)
+    assert np.allclose(res.weight_sum, 10.0)
+
+    # Genuinely time-varying 2D DAT_WTS must still be rejected
+    w_vary = w_const.copy()
+    w_vary[3, 0] = 9.0
+    ds_vary = ObservationDataset(**base_kwargs, channel_weights=w_vary)
+    with pytest.raises(StructuralValidationError, match="time-dependent"):
+        dedisperse_observation(_StubSearchReader(data, ds_vary), 0.0)

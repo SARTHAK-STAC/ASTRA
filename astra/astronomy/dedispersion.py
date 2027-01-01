@@ -596,7 +596,7 @@ def dedisperse_observation(
         w = np.asarray(dataset.channel_weights)
         if w.ndim == 1:
             resolved_weights = w
-        elif w.ndim == 2 and w.shape[0] == 1:
+        elif w.ndim == 2 and (w.shape[0] == 1 or np.array_equal(w, np.broadcast_to(w[0], w.shape))):
             resolved_weights = w[0]
         else:
             raise StructuralValidationError(
