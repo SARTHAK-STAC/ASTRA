@@ -1,0 +1,238 @@
+{
+  "sha256_before": "b3534d8d2dc522636e27b90126517ee564a1fb98752a19ba7b65b38c25f8c11d",
+  "sha256_after": "b3534d8d2dc522636e27b90126517ee564a1fb98752a19ba7b65b38c25f8c11d",
+  "window0_stats": {
+    "global_std": 918.2759882024923,
+    "global_std_over_sqrt_nchan": 40.58244864117252,
+    "bandpass_effective_mad_std": 18.78678334811435,
+    "amplitude_ratio_old_over_new": 2.1601595062438306,
+    "n_good_channels": 509
+  },
+  "comparison_global_std": [
+    {
+      "target_snr": 0.25,
+      "mean_amp": 10.1495747392888,
+      "mean_recovered_snr": 7.669025450276828,
+      "mean_correlation": 0.75928810045716,
+      "n_recovered": 5,
+      "n_trials": 6,
+      "recovery_fraction": 0.8333333333333334,
+      "ci_low": 0.43649717781352987,
+      "ci_high": 0.9699466302516935
+    },
+    {
+      "target_snr": 0.5,
+      "mean_amp": 20.2991494785776,
+      "mean_recovered_snr": 14.378537011167865,
+      "mean_correlation": 0.9158799085207338,
+      "n_recovered": 6,
+      "n_trials": 6,
+      "recovery_fraction": 1.0,
+      "ci_low": 0.6096657120978346,
+      "ci_high": 1.0
+    },
+    {
+      "target_snr": 1.0,
+      "mean_amp": 40.5982989571552,
+      "mean_recovered_snr": 27.877269572975546,
+      "mean_correlation": 0.9759427154966033,
+      "n_recovered": 6,
+      "n_trials": 6,
+      "recovery_fraction": 1.0,
+      "ci_low": 0.6096657120978346,
+      "ci_high": 1.0
+    },
+    {
+      "target_snr": 2.0,
+      "mean_amp": 81.1965979143104,
+      "mean_recovered_snr": 54.22214706423309,
+      "mean_correlation": 0.9934313885563752,
+      "n_recovered": 6,
+      "n_trials": 6,
+      "recovery_fraction": 1.0,
+      "ci_low": 0.6096657120978346,
+      "ci_high": 1.0
+    },
+    {
+      "target_snr": 4.0,
+      "mean_amp": 162.3931958286208,
+      "mean_recovered_snr": 103.14861815524684,
+      "mean_correlation": 0.9980610591922178,
+      "n_recovered": 6,
+      "n_trials": 6,
+      "recovery_fraction": 1.0,
+      "ci_low": 0.6096657120978346,
+      "ci_high": 1.0
+    }
+  ],
+  "comparison_bandpass_robust_mad": [
+    {
+      "target_snr": 0.25,
+      "mean_amp": 4.998292596803503,
+      "mean_recovered_snr": 4.314388954780544,
+      "mean_correlation": 0.5136391717964083,
+      "n_recovered": 0,
+      "n_trials": 6,
+      "recovery_fraction": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.39033428790216534
+    },
+    {
+      "target_snr": 0.5,
+      "mean_amp": 9.996585193607006,
+      "mean_recovered_snr": 7.560639052275178,
+      "mean_correlation": 0.7540044386260423,
+      "n_recovered": 5,
+      "n_trials": 6,
+      "recovery_fraction": 0.8333333333333334,
+      "ci_low": 0.43649717781352987,
+      "ci_high": 0.9699466302516935
+    },
+    {
+      "target_snr": 1.0,
+      "mean_amp": 19.99317038721401,
+      "mean_recovered_snr": 14.162350686237536,
+      "mean_correlation": 0.913507754184861,
+      "n_recovered": 6,
+      "n_trials": 6,
+      "recovery_fraction": 1.0,
+      "ci_low": 0.6096657120978346,
+      "ci_high": 1.0
+    },
+    {
+      "target_snr": 2.0,
+      "mean_amp": 39.98634077442802,
+      "mean_recovered_snr": 27.436208134199703,
+      "mean_correlation": 0.9752273529041959,
+      "n_recovered": 6,
+      "n_trials": 6,
+      "recovery_fraction": 1.0,
+      "ci_low": 0.6096657120978346,
+      "ci_high": 1.0
+    },
+    {
+      "target_snr": 4.0,
+      "mean_amp": 79.97268154885604,
+      "mean_recovered_snr": 53.330526075133946,
+      "mean_correlation": 0.9932420912358076,
+      "n_recovered": 6,
+      "n_trials": 6,
+      "recovery_fraction": 1.0,
+      "ci_low": 0.6096657120978346,
+      "ci_high": 1.0
+    }
+  ],
+  "fine_calibrated_sweep": [
+    {
+      "target_snr": 0.05,
+      "n_recovered": 0,
+      "n_trials": 6,
+      "recovery_fraction": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.39033428790216534,
+      "mean_recovered_snr": 2.761971766353161,
+      "mean_correlation": 0.16077741307628984
+    },
+    {
+      "target_snr": 0.1,
+      "n_recovered": 0,
+      "n_trials": 6,
+      "recovery_fraction": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.39033428790216534,
+      "mean_recovered_snr": 2.9403731620419706,
+      "mean_correlation": 0.26207112268928373
+    },
+    {
+      "target_snr": 0.15,
+      "n_recovered": 0,
+      "n_trials": 6,
+      "recovery_fraction": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.39033428790216534,
+      "mean_recovered_snr": 3.280115369661866,
+      "mean_correlation": 0.35550625761777405
+    },
+    {
+      "target_snr": 0.2,
+      "n_recovered": 0,
+      "n_trials": 6,
+      "recovery_fraction": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.39033428790216534,
+      "mean_recovered_snr": 3.760793328935985,
+      "mean_correlation": 0.4395558257525953
+    },
+    {
+      "target_snr": 0.3,
+      "n_recovered": 0,
+      "n_trials": 6,
+      "recovery_fraction": 0.0,
+      "ci_low": 0.0,
+      "ci_high": 0.39033428790216534,
+      "mean_recovered_snr": 4.9347942621829155,
+      "mean_correlation": 0.5779315642720694
+    },
+    {
+      "target_snr": 0.4,
+      "n_recovered": 1,
+      "n_trials": 6,
+      "recovery_fraction": 0.16666666666666666,
+      "ci_low": 0.030053369748306635,
+      "ci_high": 0.5635028221864702,
+      "mean_recovered_snr": 6.243519151699666,
+      "mean_correlation": 0.6801573089431582
+    },
+    {
+      "target_snr": 0.5,
+      "n_recovered": 5,
+      "n_trials": 6,
+      "recovery_fraction": 0.8333333333333334,
+      "ci_low": 0.43649717781352987,
+      "ci_high": 0.9699466302516935,
+      "mean_recovered_snr": 7.560639052275178,
+      "mean_correlation": 0.7540044386260423
+    },
+    {
+      "target_snr": 0.7,
+      "n_recovered": 6,
+      "n_trials": 6,
+      "recovery_fraction": 1.0,
+      "ci_low": 0.6096657120978346,
+      "ci_high": 1.0,
+      "mean_recovered_snr": 10.201446047389014,
+      "mean_correlation": 0.8461752242699689
+    },
+    {
+      "target_snr": 1.0,
+      "n_recovered": 6,
+      "n_trials": 6,
+      "recovery_fraction": 1.0,
+      "ci_low": 0.6096657120978346,
+      "ci_high": 1.0,
+      "mean_recovered_snr": 14.162350686237536,
+      "mean_correlation": 0.913507754184861
+    },
+    {
+      "target_snr": 1.5,
+      "n_recovered": 6,
+      "n_trials": 6,
+      "recovery_fraction": 1.0,
+      "ci_low": 0.6096657120978346,
+      "ci_high": 1.0,
+      "mean_recovered_snr": 20.751242233428027,
+      "mean_correlation": 0.957819799500883
+    },
+    {
+      "target_snr": 2.0,
+      "n_recovered": 6,
+      "n_trials": 6,
+      "recovery_fraction": 1.0,
+      "ci_low": 0.6096657120978346,
+      "ci_high": 1.0,
+      "mean_recovered_snr": 27.436208134199703,
+      "mean_correlation": 0.9752273529041959
+    }
+  ],
+  "total_runtime_s": 312.5045308700028
+}
